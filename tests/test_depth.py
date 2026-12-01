@@ -62,6 +62,29 @@ class TestVerdicts(unittest.TestCase):
         self.assertEqual(zone_stats(at_caution)["verdict"], CLEAR)
 
 
+class TestArtifactFilters(unittest.TestCase):
+    """Sensor junk seen on the chair must not hold the relays cut."""
+
+    def test_scattered_close_readings_are_ignored(self):
+        zone = np.full((20, 20), 3000.0, dtype=np.float32)
+        zone.flat[:50] = 156.0          # 12.5% of the zone, under CLOSE_MIN_FRAC
+        self.assertEqual(zone_stats(zone)["verdict"], CLEAR)
+
+    def test_an_object_filling_the_view_up_close_blocks(self):
+        zone = np.full((20, 20), 101.0, dtype=np.float32)
+        zone.flat[:20] = 0.0            # 95% valid at 101 mm
+        self.assertEqual(zone_stats(zone)["verdict"], BLOCKED)
+
+    def test_repeated_values_in_a_sparse_zone_are_dropped(self):
+        zone = np.zeros((20, 20), dtype=np.float32)
+        zone.flat[:60] = 295.167        # 15% valid, one exact value repeated
+        self.assertEqual(zone_stats(zone)["verdict"], UNKNOWN)
+
+    def test_a_dense_close_surface_is_kept(self):
+        zone = np.full((20, 20), 800.0, dtype=np.float32)   # same value, 100% valid
+        self.assertEqual(zone_stats(zone)["verdict"], BLOCKED)
+
+
 class TestInvalidData(unittest.TestCase):
     """A ToF that cannot see is not a ToF reporting a clear path."""
 
@@ -97,10 +120,12 @@ class TestInvalidData(unittest.TestCase):
 
     def test_enough_valid_pixels_is_trusted(self):
         depth = np.zeros((100, 100), dtype=np.float32)
-        depth[:20, :] = 3000.0                  # 20% valid, over the floor
+        # 20% valid, over the floor. A real surface gives a spread of values,
+        # not one exact repeat (see TestArtifactFilters).
+        depth[:20, :] = 3000.0 + np.arange(2000, dtype=np.float32).reshape(20, 100) * 0.01
         s = zone_stats(depth)
         self.assertEqual(s["verdict"], CLEAR)
-        self.assertEqual(s["distance_mm"], 3000)
+        self.assertEqual(s["distance_mm"], 3001)
 
 
 class TestMedianRobustness(unittest.TestCase):

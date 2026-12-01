@@ -58,6 +58,7 @@ CLEAR_PACKET = "<0,0,0>"
 
 CONFIRM_S = 3.0          # second SHUTDOWN tap must come within this
 DEBOUNCE_S = 0.4         # touch panels can report one tap twice
+STATUS_S = 1.0           # status line period in the log
 ESP_SILENT_S = 2.0       # the ESP32 logs twice a second
 
 # BGR
@@ -66,6 +67,9 @@ RED, GREEN, AMBER = (0, 0, 220), (0, 170, 0), (0, 140, 255)
 
 # ESP32 halt reasons as the screen shows them. PI_HAZARD is the Pi's own cut,
 # which the screen already lists by cause.
+KNOWN_ESP_STATES = ("NONE", "ESTOP_BUTTON", "SIGNAL_LOST", "TILT", "OBSTACLE",
+                    "NO_LINK", "PI_HAZARD")
+
 ESP_REASONS = {
     "ESTOP_BUTTON": "E-STOP",
     "OBSTACLE": "ULTRASONIC",
@@ -76,7 +80,8 @@ ESP_REASONS = {
 
 
 def log(msg):
-    print("%s %s" % (datetime.datetime.now().strftime("%H:%M:%S"), msg), flush=True)
+    print("%s %s" % (datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3], msg),
+          flush=True)
 
 
 # ESP32 status, read back over the same UART
@@ -134,6 +139,8 @@ class EspMonitor(threading.Thread):
             t = self.TILT_RE.search(line)
             self.tilt = (float(t.group(1)), float(t.group(2))) \
                 if t and not t.group(3) else None
+            if m.group(1) not in KNOWN_ESP_STATES:
+                return                  # a line mangled on the serial link
             if m.group(1) != self.state:
                 log("esp state %s" % m.group(1))
             self.state = m.group(1)
@@ -194,6 +201,9 @@ class HazardMonitor:
             return ["ToF lost"]
         mm = depth["zones"]["center"]["distance_mm"]
         if mm is None:
+            if not cfg.TOF_NO_READING_CUTS:
+                self._tof_tripped = False
+                return []
             self._tof_tripped = True
             return ["ToF no reading"]
         limit = cfg.STOP_RELEASE_MM if self._tof_tripped else cfg.STOP_DISTANCE_MM
@@ -326,6 +336,7 @@ class App:
             self.esp = EspMonitor(sys_.port)
             self.esp.start()
         sys_.start()
+        sys_.uart.send_text("sound start")
         self.sys = sys_
         self.off_message = "Tap START to begin"
 
@@ -370,6 +381,10 @@ class App:
             return
         self.screen_stop = not self.screen_stop
         log("%s (%s)" % ("screen STOP" if self.screen_stop else "screen RESUME", why))
+        if self.screen_stop:
+            # The long E-stop beep, sent ahead of the cut packet so the ESP32
+            # plays it instead of the triple cut beep.
+            self.sys.uart.send_text("sound estop")
 
     def tap(self, x, y):
         now = time.perf_counter()
@@ -456,12 +471,15 @@ class App:
         def value(v, fmt):
             return (fmt % v, WHITE) if v is not None else ("--", GREY)
 
-        return [
+        rows = [
             ("%.0f fps" % self.sys.vision.rate.fps(), GREY),
             ("%.0f Hz" % self.sys.uart.rate.fps(), GREY),
             ("--" if temp is None else "%.0f C" % temp, GREY),
             ("ToF mm", GREY), value(tof, "%d"),
-            ("USS mm", GREY), value(uss, "%d"),
+        ]
+        if not self.args.no_uss:
+            rows += [("USS mm", GREY), value(uss, "%d")]
+        return rows + [
             ("IMU deg", GREY),
             value(None if tilt is None else tilt[0], "R %.1f"),
             value(None if tilt is None else tilt[1], "P %.1f"),
@@ -570,12 +588,31 @@ class App:
         finally:
             self.stop_system()
 
+    def status_line(self, item, cut):
+        """One line: relays, why, ToF, red, ESP state, rates."""
+        tof = "off"
+        if self.hazards.use_depth:
+            tof = "--"
+            depth = item["det"].get("depth") if item is not None else None
+            if depth:
+                c = depth["zones"]["center"]
+                tof = ("no reading" if c["distance_mm"] is None
+                       else "%dmm" % c["distance_mm"])
+                tof += " (%d%% valid)" % round(100 * c["valid_frac"])
+        red = "yes" if item is not None and item["det"]["red_c"] is not None else "no"
+        esp = "silent" if self.esp is None or self.esp.silent() else self.esp.state
+        why = ", ".join(self.hazards.reasons) if cut else "-"
+        return ("status: %s | why: %s | ToF %s | red %s | esp %s | %.0f fps %.0f Hz"
+                % ("CUT" if cut else "DRIVE", why, tof, red, esp,
+                   self.sys.vision.rate.fps(), self.sys.uart.rate.fps()))
+
     def run_system(self, interval):
         """One run of NAVI, from START until SHUTDOWN or EXIT."""
         last_item = None
         last_draw = 0.0
         last_cut = None
         last_reasons = None
+        last_status = 0.0
 
         while not self.quit and not self.want_off:
             item = self.sys.vision.results.peek()[0]
@@ -591,14 +628,19 @@ class App:
             cut = self.hazards.update(last_item, now, self.screen_stop)
             packet = CUT_PACKET if cut else CLEAR_PACKET
             self.sys.set_command(packet)
-            # Log every change of state or of why it is cut, so the log
-            # always shows the current reason, not just the first one.
+            # Log every change of state or of why it is cut. A ToF distance
+            # that only moves waits for the status line.
             reasons_now = self.hazards.reasons if cut else []
-            if cut != last_cut or reasons_now != last_reasons:
+            kinds = [r.split(" ")[0] if r.startswith("ToF ") and r[4:5].isdigit()
+                     else r for r in reasons_now]
+            if cut != last_cut or kinds != last_reasons:
                 log("relays %s%s" % ("CUT: " if cut else "allowed",
                                      ", ".join(reasons_now)))
                 last_cut = cut
-                last_reasons = list(reasons_now)
+                last_reasons = kinds
+            if now - last_status >= STATUS_S:
+                last_status = now
+                log(self.status_line(last_item, cut))
 
             if now - last_draw >= interval:
                 last_draw = now
@@ -620,6 +662,8 @@ def main():
                     help="screen size WxH, found with xrandr if left out")
     ap.add_argument("--no-serial", action="store_true",
                     help="no ESP32, print packets instead")
+    ap.add_argument("--no-uss", action="store_true",
+                    help="hide the ultrasonic reading (sensor not fitted)")
     ap.add_argument("--no-depth", action="store_true",
                     help="skip the ToF. It then never cuts the relays")
     args = ap.parse_args()

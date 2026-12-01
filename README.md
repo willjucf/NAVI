@@ -15,9 +15,9 @@ NAVI watches for hazards and cuts the joystick through 4 relays when one appears
 | E-stop pressed, cut or unplugged (normally closed) | ESP32 | released for 100 ms |
 | No valid packet for 500 ms | ESP32 | packets again |
 | Ultrasonic under 1540 mm | ESP32 | past 1740 mm for 0.5 s |
-| Tilt over 15° | ESP32 | back under 15° |
+| Tilt over 15° from the chair's measured level | ESP32 | back under 15° |
 | Red in view | Pi | gone for 0.5 s |
-| ToF center under 1540 mm, or no reading | Pi | past 1740 mm, then 0.5 s |
+| ToF center under 1540 mm | Pi | past 1740 mm, then 0.5 s |
 | Camera or ToF silent for 0.5 s | Pi | data again, then 0.5 s |
 | STOP on the screen | Pi | RESUME |
 
@@ -39,7 +39,7 @@ selftest.py         preflight checks
 start_navi.sh       launcher, restarts on crash
 install.sh          desktop icon and start at boot
 firmware/           ESP32 firmware (ESP-IDF)
-tools/              console, calibration and measurement scripts
+tools/              console, calibration and measurement scripts (bench/: one-off board checks)
 tests/              unit tests, firmware logic tests, hardware tests
 NAVI-full/          full system with AUTO steering (needs motor PWM)
 ```
@@ -50,6 +50,7 @@ NAVI-full/          full system with AUTO steering (needs motor PWM)
 python3 navi_app.py                 # fullscreen on the LCD
 python3 navi_app.py --window        # normal window
 python3 navi_app.py --no-serial     # without the ESP32
+python3 navi_app.py --no-uss        # ultrasonic not fitted (the desktop icon uses this)
 ./install.sh                        # icon + start at boot (--no-autostart for icon only)
 tail -f output/navi.log
 ```
@@ -82,7 +83,10 @@ Console over serial, WiFi (`--ip`) or Bluetooth (`--ble`):
 python3 tools/navi_console.py
 ```
 
-Commands: `beep`, `tones`, `say <clip>`, `i2cscan`, `ussdiag`.
+Commands: `beep`, `tones`, `sound start|cut|estop`, `i2cscan`, `ussdiag`.
+
+Speaker alerts: a rising chirp on START, three short beeps when a hazard cuts the
+joystick, one long beep for the E-stop or the screen STOP.
 
 ## Tests
 

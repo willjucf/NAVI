@@ -32,6 +32,12 @@ constexpr int64_t BUMPER_CLEAR_MS = 500;
 // Past this roll or pitch the chair should not drive.
 constexpr float TILT_LIMIT_DEG = 15.0f;
 
+// The chair's level: assembled on flat ground, mean of 237 readings over 2 min.
+// The board sits at an angle, so these are subtracted first and the limit
+// applies from level. Measure again if the board is remounted.
+constexpr float TILT_ZERO_ROLL_DEG = -8.21f;
+constexpr float TILT_ZERO_PITCH_DEG = 10.68f;
+
 // Start I2C and the ultrasonic. Returns false if the IMU didn't answer.
 bool sensors_init();
 

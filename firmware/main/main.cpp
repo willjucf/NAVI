@@ -176,6 +176,9 @@ static void control_task(void* arg) {
 
     SensorState sensors;
     HaltReason last_reason = HaltReason::NONE;
+    // Starts as cut, so boot is quiet. An E-stop held at boot still beeps.
+    bool last_halted = true;
+    HaltReason alert_reason = HaltReason::NO_LINK;
     bool first_pass = true;
     int64_t last_report_us = 0;
     RampClock ramp;
@@ -218,6 +221,14 @@ static void control_task(void* arg) {
             }
             motors_apply(s_motor);
         }
+
+        const Alert alert = alert_for_change(last_halted, alert_reason,
+                                             decision.halted, decision.reason);
+        if (alert != Alert::NONE) {
+            sound_alert(alert);
+        }
+        last_halted = decision.halted;
+        alert_reason = decision.reason;
 
         if (decision.reason != last_reason || first_pass) {
             if (decision.halted) {
@@ -268,7 +279,7 @@ extern "C" void app_main(void) {
     // WiFi and BLE packets go through publish_command like UART ones.
     wireless_start(publish_command);
 
-    // Speaker clips and tones, on their own task.
+    // Speaker alerts and the tones test, on their own task.
     sound_init();
 
     // Seed the timestamp. The relays still stay open until a real packet arrives.

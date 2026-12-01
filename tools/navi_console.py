@@ -192,7 +192,8 @@ class View:
         line = ANSI.sub("", line).rstrip("\r")
         if not line.strip():
             return
-        self.log.write("%s %s\n" % (datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3], line))
+        now = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        self.log.write("%s %s\n" % (now, line))
 
         if STATUS.search(line):
             self.status = dict(FIELD.findall(line.split("navi: ", 1)[1]))
@@ -209,10 +210,13 @@ class View:
         body = line[m.end():] if m else line
         if "HALTED" in body:
             level = "E"
+        # Pi receive time and the ESP's own ms clock, so latency can be read live.
+        esp_ms = int(m.group(2)) if m else None
         if self.events and self.events[-1][0] == body:
             self.events[-1][1] += 1                        # collapse repeats
+            self.events[-1][3:5] = [now, esp_ms]           # show the latest time
         else:
-            self.events.append([body, 1, level])
+            self.events.append([body, 1, level, now, esp_ms])
             if self.paused or self.scroll:
                 self.new_while_paused += 1
                 if self.scroll:
@@ -268,9 +272,10 @@ def draw(scr, view, transport, typed):
             events = events[:len(events) - view.new_while_paused] if view.new_while_paused else events
         end = len(events) - view.scroll
         shown = events[max(0, end - rows):max(0, end)]
-        for i, (body, count, level) in enumerate(shown):
+        for i, (body, count, level, at, esp_ms) in enumerate(shown):
             attr = {"E": curses.color_pair(1), "W": curses.color_pair(2)}.get(level, 0)
-            text = body + ("  (x%d)" % count if count > 1 else "")
+            esp = "esp %9d ms" % esp_ms if esp_ms is not None else " " * 16
+            text = "%s  %s  %s" % (at, esp, body) + ("  (x%d)" % count if count > 1 else "")
             put(5 + i, 1, text, attr)
 
     put(h - 2, 0, " Enter: send   /pause  /raw  /clear  /quit   PgUp/PgDn: scroll".ljust(w),
@@ -312,7 +317,8 @@ def run(scr, transport, view):
                 view.scroll = view.new_while_paused = 0
             elif cmd:
                 transport.send(cmd + "\n")
-                view.events.append([">>> " + cmd, 1, "W"])
+                view.events.append([">>> " + cmd, 1, "W",
+                                    datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3], None])
         elif key in (curses.KEY_BACKSPACE, 127, 8):
             typed = typed[:-1]
         elif key == curses.KEY_PPAGE:

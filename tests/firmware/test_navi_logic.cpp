@@ -437,6 +437,24 @@ static void test_defaults_are_closed() {
     end();
 }
 
+static void test_alerts_for_halt_changes() {
+    begin("speaker alerts follow the halt decision");
+    using H = HaltReason;
+    // boot starts cut, so the first NO_LINK stays quiet
+    CHECK(alert_for_change(true, H::NO_LINK, true, H::NO_LINK) == Alert::NONE);
+    // a gate cutting a live joystick: three beeps
+    CHECK(alert_for_change(false, H::NONE, true, H::PI_HAZARD) == Alert::CUT);
+    CHECK(alert_for_change(false, H::NONE, true, H::TILT) == Alert::CUT);
+    // the E-stop always gets the long beep, even on top of another cut
+    CHECK(alert_for_change(false, H::NONE, true, H::ESTOP_BUTTON) == Alert::ESTOP);
+    CHECK(alert_for_change(true, H::PI_HAZARD, true, H::ESTOP_BUTTON) == Alert::ESTOP);
+    CHECK(alert_for_change(true, H::ESTOP_BUTTON, true, H::ESTOP_BUTTON) == Alert::NONE);
+    // a new reason while already cut, or re-arming, is quiet
+    CHECK(alert_for_change(true, H::PI_HAZARD, true, H::TILT) == Alert::NONE);
+    CHECK(alert_for_change(true, H::PI_HAZARD, false, H::NONE) == Alert::NONE);
+    end();
+}
+
 static void test_halt_reason_names_are_present() {
     begin("every halt reason has a printable name");
     const HaltReason all[] = {HaltReason::NONE, HaltReason::ESTOP_BUTTON,
@@ -800,6 +818,7 @@ int main() {
     test_transient_conditions_clear_themselves();
     test_defaults_are_closed();
     test_halt_reason_names_are_present();
+    test_alerts_for_halt_changes();
 
     printf("\nmotor shaping\n");
     test_clamp_pwm();

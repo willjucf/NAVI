@@ -28,7 +28,7 @@ static constexpr int64_t DEBOUNCE_US = 20000;   // 20 ms
 
 void IRAM_ATTR motors_cut_from_isr() {
     // Runs in the ISR: GPIO writes only. Opening the relays is the stop; the loop zeros PWM within 10 ms.
-    gpio_set_level(NAVI_RELAY_PIN, 0);
+    gpio_set_level(NAVI_RELAY_PIN, NAVI_RELAY_CUT);
     gpio_set_level(NAVI_LED_PIN, 1);
     gpio_set_level(NAVI_BUZZER_PIN, 1);
 }
@@ -40,14 +40,14 @@ void motors_halt() {
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1, 0);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_1);
-    gpio_set_level(NAVI_RELAY_PIN, 0);
+    gpio_set_level(NAVI_RELAY_PIN, NAVI_RELAY_CUT);
 }
 
 void safety_arm() {
     if (s_estop_latched) {
         return;                               // never arm during a halt
     }
-    gpio_set_level(NAVI_RELAY_PIN, 1);
+    gpio_set_level(NAVI_RELAY_PIN, NAVI_RELAY_DRIVE);
     set_indicators(false);
 }
 
@@ -85,7 +85,7 @@ void safety_init() {
 
     // Start halted. Nothing drives until the Pi has talked and the loop is
     // running.
-    gpio_set_level(NAVI_RELAY_PIN, 0);
+    gpio_set_level(NAVI_RELAY_PIN, NAVI_RELAY_CUT);
     set_indicators(false);
 
     gpio_config_t in = {};
@@ -202,7 +202,7 @@ bool safety_reset() {
     s_estop_latched = false;
     s_reason = HaltReason::NONE;
     set_indicators(false);
-    gpio_set_level(NAVI_RELAY_PIN, 1);        // close the cutoff relay again
+    gpio_set_level(NAVI_RELAY_PIN, NAVI_RELAY_DRIVE);  // close the cutoff relay again
     ESP_LOGI(TAG, "e stop cleared, motors re enabled");
     return true;
 }

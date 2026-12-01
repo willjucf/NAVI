@@ -16,7 +16,7 @@ entry() {
 Type=Application
 Name=NAVI
 Comment=NAVI assisted driving
-Exec=$DIR/start_navi.sh
+Exec=$DIR/start_navi.sh --no-uss
 Icon=$DIR/navi_icon.svg
 Terminal=false
 DESKTOP

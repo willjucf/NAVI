@@ -119,15 +119,15 @@ static void run_command(const char* line) {
         xTaskCreate(beep_task, "beep", 3072, nullptr, 3, nullptr);
     } else if (strcmp(line, "tones") == 0) {
         sound_tones();
-    } else if (strcmp(line, "voice") == 0) {
-        sound_say("voice");
-    } else if (strncmp(line, "say ", 4) == 0) {
-        sound_say(line + 4);
-    } else if (strcmp(line, "say") == 0) {
-        ESP_LOGI(TAG, "say estop, obstacle, red, tilt, link, resume, voice or all");
+    } else if (strcmp(line, "sound start") == 0) {
+        sound_alert(Alert::START);
+    } else if (strcmp(line, "sound cut") == 0) {
+        sound_alert(Alert::CUT);
+    } else if (strcmp(line, "sound estop") == 0) {
+        sound_alert(Alert::ESTOP);
     } else if (line[0] != 0) {
         ESP_LOGW(TAG, "unknown command \"%s\" (try i2cscan, ussdiag, beep, "
-                 "tones, voice or say <clip>)", line);
+                 "tones, or sound start|cut|estop)", line);
     }
 }
 

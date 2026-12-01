@@ -195,6 +195,9 @@ static void imu_poll(SensorState& out) {
 
     out.imu_ok = true;
     out.euler = tilt_angles(s_gravity, s_up_axis);
+    // Relative to the chair's measured level, not the board's axis.
+    out.euler.roll -= TILT_ZERO_ROLL_DEG;
+    out.euler.pitch -= TILT_ZERO_PITCH_DEG;
     out.tilt_deg = angle_from_axis(s_gravity, s_up_axis);
     out.tilt_alarm = tilt_exceeds(out.euler, TILT_LIMIT_DEG);
 }

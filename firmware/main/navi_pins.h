@@ -14,9 +14,12 @@
 #define NAVI_ESTOP_PIN      GPIO_NUM_25
 #define NAVI_ESTOP_PRESSED  1             // pin level while stopped
 
-// Motor cutoff relay through an NPN (P2 pin 4). Hardware half of the stop
-//.
+// Motor cutoff relay through an NPN (P2 pin 4). Hardware half of the stop.
 #define NAVI_RELAY_PIN      GPIO_NUM_14
+// Relay levels for the chair as wired: the relays pass the joystick while
+// released, so a cut energizes them. Swap the two for relays wired on NO.
+#define NAVI_RELAY_CUT      1
+#define NAVI_RELAY_DRIVE    0
 
 // Indicators, both through an NPN (P2 pins 3 and 2).
 #define NAVI_LED_PIN        GPIO_NUM_4

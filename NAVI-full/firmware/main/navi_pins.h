@@ -13,8 +13,7 @@
 // E-stop: button to ground, pull-up, a press reads low.
 #define NAVI_ESTOP_PIN      GPIO_NUM_25
 
-// Motor cutoff relay through an NPN (P2 pin 4). Hardware half of the stop
-//.
+// Motor cutoff relay through an NPN (P2 pin 4). Hardware half of the stop.
 #define NAVI_RELAY_PIN      GPIO_NUM_14
 
 // Indicators, both through an NPN (P2 pins 3 and 2).

@@ -85,6 +85,20 @@ enum class HaltReason {
 
 const char* halt_reason_name(HaltReason reason);
 
+// Speaker alerts (sound.cpp).
+enum class Alert {
+    NONE = 0,
+    START,            // rising chirp: START pressed on the Pi's screen
+    CUT,              // three short beeps: a safety gate cut a live joystick
+    ESTOP,            // one long beep: the E-stop button or the screen STOP
+};
+
+// The alert for a change in the halt decision. ESTOP when the E-stop button
+// takes over. CUT when the joystick was live and any other gate cuts it.
+// Nothing while it stays cut for a new reason, so boot stays quiet. The screen
+// STOP's beep comes from the Pi ("sound estop").
+Alert alert_for_change(bool was_halted, HaltReason was, bool halted, HaltReason now);
+
 // Everything the halt decision depends on.
 struct SafetyInputs {
     int64_t now_us = 0;

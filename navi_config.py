@@ -41,7 +41,21 @@ TURN_GAIN = 0.5
 
 # Camera
 
-CAMERA_INDEX = 0           # EMEET webcam is /dev/video0 on the Pi
+def _find_webcam(default=0):
+    """The EMEET webcam's /dev/videoN, found by its USB id.
+
+    Replugging the webcam after boot lets the ToF's nodes take video0, so a
+    fixed index can open the wrong device.
+    """
+    import glob
+    for link in sorted(glob.glob("/dev/v4l/by-id/usb-*EMEET*-video-index0")):
+        name = os.path.basename(os.path.realpath(link))
+        if name.startswith("video") and name[5:].isdigit():
+            return int(name[5:])
+    return default
+
+
+CAMERA_INDEX = _find_webcam()
 CAMERA_WIDTH = 1280
 CAMERA_HEIGHT = 720
 CAMERA_FPS = 30
@@ -66,6 +80,11 @@ DEPTH_MAX_MM = 4000
 # Below this confidence the Arducam reports filler values (500, 1000, 2000 mm).
 DEPTH_MIN_CONFIDENCE = 30
 
+# Filler values that pass the confidence cut are exact multiples of 500 mm.
+# The close ones (500, 1000, 1500) gave false cuts, so they are dropped. The far
+# ones are kept: facing open space they are most of what the sensor returns.
+DEPTH_DROP_FILLER = True
+
 # Stop distance at top speed. Must match BUMPER_STOP_MM in firmware/main/sensors.h.
 MAX_SPEED_MPS = 2.2
 # Detection to relays open: one camera/ToF frame (33 ms), the next packet
@@ -89,6 +108,23 @@ ZONE_CAUTION_MM = 2000
 
 # Fraction of valid pixels a zone needs. Below it the zone is UNKNOWN and counts as blocked.
 ZONE_MIN_VALID_FRAC = 0.10
+
+# Readings under DEPTH_MIN_MM count only if they cover this much of a zone.
+# With nothing in front the ToF leaves 12-13% of the zone near 156 mm; a real
+# object that close covers about 93%.
+CLOSE_MIN_FRAC = 0.25
+
+# In a zone under ZONE_SPARSE_FRAC valid, a reading whose exact value repeats
+# ZONE_REPEAT_LIMIT times or more is a sensor artifact and is dropped. People
+# read 33-54% valid, so dense zones are never filtered.
+ZONE_SPARSE_FRAC = 0.25
+ZONE_REPEAT_LIMIT = 5
+
+# False: a center zone with too few valid pixels counts as clear. Open space
+# past the ToF's range returns almost nothing (5% valid), and cutting there
+# stopped the chair anywhere open. Anything inside the stop distance returns
+# plenty (50% valid at 1.2 m), and a ToF that stops sending frames still cuts.
+TOF_NO_READING_CUTS = False
 
 # Zones use the 5th percentile, not the median, so a hand close to the lens isn't missed.
 ZONE_PERCENTILE = 5

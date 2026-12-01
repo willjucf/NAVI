@@ -39,6 +39,16 @@ def zone_stats(zone_mm):
                 "valid_px": 0, "total_px": 0}
 
     usable = zone_mm[(zone_mm > 0) & (zone_mm <= cfg.DEPTH_MAX_MM)]
+    # Very close readings only count when there are a lot of them (CLOSE_MIN_FRAC).
+    close = usable < cfg.DEPTH_MIN_MM
+    if close.sum() < cfg.CLOSE_MIN_FRAC * total:
+        usable = usable[~close]
+    # In a sparse zone, drop exact repeated values: sensor artifacts, not a
+    # surface (ZONE_SPARSE_FRAC).
+    if 0 < usable.size < cfg.ZONE_SPARSE_FRAC * total:
+        values, inverse, counts = np.unique(usable, return_inverse=True,
+                                            return_counts=True)
+        usable = usable[counts[inverse] < cfg.ZONE_REPEAT_LIMIT]
     valid_frac = float(usable.size) / float(total)
 
     if valid_frac < cfg.ZONE_MIN_VALID_FRAC:
@@ -159,6 +169,10 @@ class ArducamSource:
             confidence = np.asarray(frame.confidence_data, dtype=np.float32)
             # low confidence pixels count as no reading (DEPTH_MIN_CONFIDENCE)
             depth[confidence < cfg.DEPTH_MIN_CONFIDENCE] = 0
+            # Close filler values count as no reading (DEPTH_DROP_FILLER).
+            if cfg.DEPTH_DROP_FILLER:
+                filler = (np.mod(depth, 500) == 0) & (depth < cfg.STOP_RELEASE_MM)
+                depth[filler] = 0
         finally:
             self.cam.releaseFrame(frame)
         return depth

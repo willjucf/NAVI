@@ -110,9 +110,18 @@ class UartThread(threading.Thread):
         self.errors = 0
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
+        self._text = []               # one-shot console commands, see send_text
 
     def stop(self):
         self._stop_event.set()
+
+    def send_text(self, line):
+        """Queue a console command (such as "sound start") for the ESP32.
+
+        It goes out in the same write as the next packet, just ahead of it.
+        """
+        with self._lock:
+            self._text.append(line)
 
     def last_sent(self):
         with self._lock:
@@ -128,9 +137,14 @@ class UartThread(threading.Thread):
                 packet = STOP_PACKET
                 self.stale_downgrades += 1
 
+            with self._lock:
+                text, self._text = self._text, []
+            # The leading newline ends any half line the ESP32 is holding.
+            out = "".join("\n%s\n" % t for t in text) + packet
+
             try:
                 if self.port is not None:
-                    self.port.write(packet.encode("ascii"))
+                    self.port.write(out.encode("ascii"))
                 with self._lock:
                     self.sent.append(packet)
                     if len(self.sent) > 64:

@@ -165,6 +165,16 @@ const char* halt_reason_name(HaltReason reason) {
     }
 }
 
+Alert alert_for_change(bool was_halted, HaltReason was, bool halted, HaltReason now) {
+    if (now == HaltReason::ESTOP_BUTTON && was != HaltReason::ESTOP_BUTTON) {
+        return Alert::ESTOP;
+    }
+    if (halted && !was_halted) {
+        return Alert::CUT;
+    }
+    return Alert::NONE;
+}
+
 SafetyDecision evaluate_safety(const SafetyInputs& in) {
     SafetyDecision out;
     out.halted = true;
